@@ -655,6 +655,17 @@
 
             <!-- Isi Tab Studio -->
             <div class="p-5 sm:p-7 overflow-y-auto flex-1 space-y-6">
+                <!-- Peringatan Jika Belum Terhubung ke Google Sheets Server -->
+                <div id="studio-unsynced-alert" class="hidden rounded-2xl bg-rose-50 border border-rose-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-extrabold text-rose-900">Perhatian: Perangkat Ini Belum Terhubung ke Google Sheets!</p>
+                        <p class="text-[11px] text-rose-800 mt-0.5">Soal &amp; token yang Anda buat di perangkat ini tidak akan terbaca di HP/akun lain sebelum URL Google Apps Script (<code>/exec</code>) dipasang di Tab 3.</p>
+                    </div>
+                    <button type="button" onclick="switchStudioTab('tab-keamanan')" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold shrink-0 cursor-pointer">
+                        Hubungkan Sekarang &rarr;
+                    </button>
+                </div>
+
                 <!-- TAB 1: MULTI-PAKET SOAL, TOKEN, IMPOR PDF/WORD & BOBOT SKOR -->
                 <div id="tab-paket" class="studio-tab-pane space-y-5">
                     <!-- Pemilih Multi-Paket Ujian -->
@@ -737,7 +748,7 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
                                             </svg>
                                             <span>Pilih File PDF / Word</span>
-                                            <input id="input-import-doc-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="handleImportDocumentFile(event)" class="hidden">
+                                            <input id="input-import-doc-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,*/*" onchange="handleImportDocumentFile(event)" class="hidden">
                                         </label>
                                     </div>
                                 </div>
@@ -1003,7 +1014,7 @@ Skor: 30</pre>
 
         // Tempel URL Web App Google Apps Script (/exec) Anda di dalam tanda kutip di bawah ini
         // agar meskipun siswa membuka link polos di HP, semua paket soal & token langsung terhubung!
-        var DEFAULT_GAS_API_URL = "";
+        var DEFAULT_GAS_API_URL = "https://script.google.com/macros/s/AKfycbx2s_UULnHmPv-wKCPMQKI4ofjrcwKx1lJkkMTaR6qXA0yI1M7CrhyvW6k4Jc5i05nH/exec";
 
         var DEFAULT_LOGO_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">' +
@@ -2086,12 +2097,44 @@ Skor: 30</pre>
             var gasInp = document.getElementById("cfg-gas-api-url");
             if (gasInp) gasInp.value = studioDraftConfig.gasApiUrl || "";
             updateGasApiBadge();
+            updateStudioUnsyncedBanner();
 
             renderStudioPackagePills();
             loadPackageIntoEditor(studioEditingPackageId);
             refreshStudentShareLink();
             switchStudioTab("tab-paket");
             document.getElementById("modal-teacher-studio").classList.remove("hidden");
+        }
+
+        function updateStudioUnsyncedBanner() {
+            var alertBox = document.getElementById("studio-unsynced-alert");
+            var gasInp = document.getElementById("cfg-gas-api-url");
+            if (!alertBox) return;
+            var val = gasInp ? gasInp.value.trim() : getEffectiveGasApiUrl();
+            var isGasHosted = !!(window.google && google.script && google.script.run);
+            if (!val && !isGasHosted) {
+                alertBox.classList.remove("hidden");
+            } else {
+                alertBox.classList.add("hidden");
+            }
+        }
+
+        function updateGasApiBadge() {
+            var inp = document.getElementById("cfg-gas-api-url");
+            var badge = document.getElementById("gas-api-status-badge");
+            if (!inp || !badge) return;
+            var val = inp.value.trim();
+            if (val && /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(val)) {
+                badge.textContent = "URL Valid Siap";
+                badge.className = "text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
+            } else if (val) {
+                badge.textContent = "Periksa Format /exec";
+                badge.className = "text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800";
+            } else {
+                badge.textContent = "Belum Diisi";
+                badge.className = "text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-stone-200 text-stone-700";
+            }
+            updateStudioUnsyncedBanner();
         }
 
         function updateGasApiBadge() {
@@ -2737,13 +2780,13 @@ Skor: 30</pre>
 
             var gasApiEndpoint = getEffectiveGasApiUrl();
             if (gasApiEndpoint) {
-                showToast("Menyimpan ke server Google Sheets...");
+                showToast("Menyimpan paket soal ke Google Sheets...");
                 callGasApiPost({ action: "saveConfig", config: appConfig }, gasApiEndpoint)
                     .then(function (res) {
                         if (res && res.status === "ok") {
-                            showToast("Tersimpan di GitHub & Google Server!");
+                            showToast("Berhasil! Paket soal & token tersinkron ke Google Sheets.");
                         } else {
-                            showToast("Tersimpan di perangkat lokal!");
+                            showToast("Gagal sinkron ke Google Sheets: " + ((res && res.message) || "Periksa izin Deploy 'Anyone'"));
                         }
                     });
             } else if (window.google && google.script && google.script.run) {
@@ -2757,7 +2800,7 @@ Skor: 30</pre>
                     })
                     .simpanKonfigurasiUjianServer(appConfig);
             } else {
-                showToast("Pengaturan & paket ujian berhasil disimpan!");
+                showToast("Tersimpan di HP ini saja! Tempel URL /exec di Tab 3 agar tersinkron ke semua perangkat.");
             }
         }
 
